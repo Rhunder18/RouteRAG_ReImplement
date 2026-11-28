@@ -122,9 +122,15 @@ class BaseConfig:
         default="openie_openai_gpt",
         metadata={"help": "Class name indicating which information extraction model to use."}
     )
-    openie_mode: Literal["offline", "online", "Transformers-offline"] = field(
+    openie_mode: Literal["offline", "online", "Transformers-offline", "precomputed"] = field(
         default="online",
-        metadata={"help": "Mode of the OpenIE model to use."}
+        metadata={"help": "Mode of the OpenIE model to use. 'precomputed' reads triples extracted ahead of time "
+                          "(see scripts/index_corpus.py) and never loads an extraction LLM."}
+    )
+    openie_precomputed_path: Optional[str] = field(
+        default=None,
+        metadata={"help": "JSONL file of pre-extracted OpenIE rows, used only when openie_mode='precomputed' and "
+                          "only for chunks that are not already in the index."}
     )
     skip_graph: bool = field(
         default=False,
@@ -346,7 +352,7 @@ class BaseConfig:
         self.validate()
 
     def validate(self) -> None:
-        if self.openie_mode not in {"online", "offline", "Transformers-offline"}:
+        if self.openie_mode not in {"online", "offline", "Transformers-offline", "precomputed"}:
             raise ValueError(f"Unsupported openie_mode: {self.openie_mode}")
         if self.embedding_provider not in {None, "openai", "transformers", "vllm", "gritlm", "nvembed", "contriever", "cohere"}:
             raise ValueError(f"Unsupported embedding_provider: {self.embedding_provider}")

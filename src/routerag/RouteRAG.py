@@ -12,12 +12,10 @@ import time
 import torch
 
 from filelock import FileLock
-from trl import GRPOConfig, GRPOTrainer
-from trl.models import unwrap_model_for_generation
-from trl.data_utils import is_conversational
-from trl.extras.profiling import profiling_context
-from trl.distributed import DistributedBackend
-from trl.trainer.utils import pad
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # trl is only needed for GRPO training (rollout_func), not for indexing or retrieval
+    from trl import GRPOTrainer
 
 from .llm import _get_llm_class, BaseLLM, find_gateway
 from .embedding_model import _get_embedding_model_class, BaseEmbeddingModel
@@ -234,10 +232,19 @@ class RouteRAG:
                 os.makedirs(self.working_dir, exist_ok=True)
     
             self._owns_openie = False
-            self._owns_llm_model = extraction_llm is None if self.global_config.openie_mode != 'offline' else False
-            self.extraction_llm: BaseLLM = extraction_llm or self._construct_or_cleanup(lambda: _get_llm_class(self.global_config))
-                
-            if self.global_config.openie_mode == 'offline':
+            if self.global_config.openie_mode == 'precomputed':
+                # Triples were extracted ahead of time, so no extraction LLM is loaded.
+                self._owns_llm_model = False
+                self.extraction_llm = None
+            else:
+                self._owns_llm_model = extraction_llm is None if self.global_config.openie_mode != 'offline' else False
+                self.extraction_llm: BaseLLM = extraction_llm or self._construct_or_cleanup(lambda: _get_llm_class(self.global_config))
+
+            if self.global_config.openie_mode == 'precomputed':
+                from .information_extraction.openie_precomputed import PrecomputedOpenIE
+                self.openie = PrecomputedOpenIE(self.global_config.openie_precomputed_path)
+                self._owns_openie = True
+            elif self.global_config.openie_mode == 'offline':
                 from .information_extraction.openie_vllm_offline import VLLMOfflineOpenIE
                 self.openie = self._construct_or_cleanup(lambda: VLLMOfflineOpenIE(self.global_config))
                 self._owns_openie = True
@@ -980,7 +987,13 @@ class RouteRAG:
             b += 1
         return y, has_invalid_action, has_answered
 
-    def rollout_func(self, prompts: list[str], trainer: GRPOTrainer) -> dict[str, Any]:
+    def rollout_func(self, prompts: list[str], trainer: "GRPOTrainer") -> dict[str, Any]:
+        from trl.models import unwrap_model_for_generation
+        from trl.data_utils import is_conversational
+        from trl.extras.profiling import profiling_context
+        from trl.distributed import DistributedBackend
+        from trl.trainer.utils import pad
+
         device = trainer.accelerator.device
         dist = DistributedBackend(trainer.accelerator)
         tokenizer = trainer.processing_class

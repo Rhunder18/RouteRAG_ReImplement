@@ -1,8 +1,8 @@
 from typing import List
-import torch.cuda
+import json
+import torch
 import gc
-import outlines.generate as generate
-import outlines.models as models
+import xgrammar as xgr
 from tqdm import tqdm
 
 from .base import LLMConfig
@@ -47,6 +47,12 @@ class TransformersOffline:
                 self.tokenizer.padding_side = "left"
             if self.tokenizer.pad_token is None:
                 self.tokenizer.pad_token = self.tokenizer.eos_token
+                
+        tok_info = xgr.TokenizerInfo.from_huggingface(
+            self.tokenizer, vocab_size=self.model.config.vocab_size
+        )
+        self._xgr_compiler = xgr.GrammarCompiler(tok_info, max_threads=8)
+        self._grammar_cache = {} 
         
         if cache_filename is None:
             cache_filename = f'{model_name.replace("/", "_")}_cache.sqlite'
@@ -66,67 +72,59 @@ class TransformersOffline:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
     
-    def _generate_text(self, prompt_text: str, max_tokens: int) -> str:
-        model_inputs = self.tokenizer(prompt_text, return_tensors="pt").to(self.model.device)
-        generated = self.model.generate(**model_inputs, max_new_tokens=max_tokens, do_sample=False)
-        completion_ids = generated[:, model_inputs["input_ids"].shape[1]:]
-        return self.tokenizer.decode(completion_ids[0], skip_special_tokens=True)
+    def _get_grammar(self, json_template):
+        pyd_cls = get_pydantic_model(json_template)
+        schema_str = json.dumps(pyd_cls.model_json_schema(), sort_keys=True)
+        if schema_str not in self._grammar_cache:
+            self._grammar_cache[schema_str] = (
+                pyd_cls,
+                self._xgr_compiler.compile_json_schema(schema_str),
+            )
+        return self._grammar_cache[schema_str]
 
-    def infer(self, messages: List[TextChatMessage], max_tokens=2048):
-        logger.info(f"Calling Transformers offline, # of messages {len(messages)}")
-        prompt_text = convert_text_chat_messages_to_input_string(messages, self.tokenizer)
-        response = self._generate_text(prompt_text, max_tokens)
-        prompt_tokens = len(self.tokenizer.encode(prompt_text))
-        completion_tokens = len(self.tokenizer.encode(response))
-        metadata = {
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": completion_tokens
-        }
-        return response, metadata
+    @torch.inference_mode()
+    def _generate_batch(self, prompts, max_tokens, compiled_grammar=None, batch_size=8):
+        # Sort theo độ dài để giảm padding
+        order = sorted(range(len(prompts)), key=lambda i: len(prompts[i]))
+        results = [None] * len(prompts)
 
-    def batch_infer(
-        self,
-        messages_list: List[List[TextChatMessage]],
-        max_tokens=2048,
-        json_template=None,
-        progress_desc=None,
-    ):
-        if len(messages_list) > 1:
-            logger.info(f"Calling Transformers offline, # of messages {len(messages_list)}, using batchsize = 4")
+        for s in range(0, len(order), batch_size):
+            idx = order[s:s + batch_size]
+            inputs = self.tokenizer(
+                [prompts[i] for i in idx],
+                return_tensors="pt", padding=True,
+                add_special_tokens=False,
+            ).to(self.model.device)
 
-        all_prompt_texts = [convert_text_chat_messages_to_input_string(messages, self.tokenizer) for messages in messages_list]
+            gen_kwargs = {}
+            if compiled_grammar is not None:
+                gen_kwargs["logits_processor"] = [xgr.contrib.hf.LogitsProcessor(compiled_grammar)]
 
-        guided = None
+            out = self.model.generate(
+                **inputs, max_new_tokens=max_tokens, do_sample=False,
+                pad_token_id=self.tokenizer.pad_token_id, **gen_kwargs,
+            )
+            texts = self.tokenizer.batch_decode(
+                out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True
+            )
+            for i, t in zip(idx, texts):
+                results[i] = t
+        return results
+
+    def batch_infer(self, messages_list, max_tokens=2048, json_template=None, batch_size=32):
+        prompts = [convert_text_chat_messages_to_input_string(m, self.tokenizer) for m in messages_list]
+
         if json_template is not None:
-            guided_json=get_pydantic_model(json_template)
-            outlines_model = models.Transformers(self.model, self.tokenizer)
-            generator = generate.json(outlines_model, guided_json)
-            transformers_outputs = []
-            batch_ranges = range(0, len(all_prompt_texts), 4)
-            if progress_desc is not None:
-                batch_ranges = tqdm(
-                    batch_ranges,
-                    total=(len(all_prompt_texts) + 3) // 4,
-                    desc=progress_desc,
-                    unit="batch",
-                )
-            for i in batch_ranges:
-                transformers_output = generator(all_prompt_texts[i:i+4], max_tokens=max_tokens)
-                transformers_outputs.extend(transformers_output)
-            all_responses = [completion.model_dump_json() for completion in transformers_outputs]
+            pyd_cls, grammar = self._get_grammar(json_template)
+            raw = self._generate_batch(prompts, max_tokens, grammar, batch_size)
+            # giữ định dạng đầu ra giống outlines cũ
+            all_responses = [pyd_cls.model_validate_json(r).model_dump_json() for r in raw]
         else:
-            prompts = all_prompt_texts
-            if progress_desc is not None:
-                prompts = tqdm(prompts, desc=progress_desc, unit="request")
-            all_responses = [self._generate_text(prompt_text, max_tokens) for prompt_text in prompts]
-        if len(all_responses) != len(messages_list):
-            raise RuntimeError(f"Transformers offline returned {len(all_responses)} outputs for {len(messages_list)} prompts.")
-        all_prompt_tokens = [len(self.tokenizer.encode(prompt)) for prompt in all_prompt_texts]
-        all_completion_tokens = [len(self.tokenizer.encode(response)) for response in all_responses]
+            all_responses = self._generate_batch(prompts, max_tokens, None, batch_size)
 
         metadata = {
-            "prompt_tokens": sum(all_prompt_tokens),
-            "completion_tokens": sum(all_completion_tokens),
-            "num_request": len(messages_list)
+            "prompt_tokens": sum(len(self.tokenizer.encode(p)) for p in prompts),
+            "completion_tokens": sum(len(self.tokenizer.encode(r)) for r in all_responses),
+            "num_request": len(messages_list),
         }
         return all_responses, metadata

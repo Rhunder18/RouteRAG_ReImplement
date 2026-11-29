@@ -16,6 +16,8 @@ class TransformersOfflineOpenIE():
         self.prompt_template_manager = PromptTemplateManager(role_mapping={"system": "system", "user": "user", "assistant": "assistant"})
         self.llm_model = TransformersOffline(global_config, model=getattr(shared_llm, "model", None), tokenizer=getattr(shared_llm, "tokenizer", None))
         self._owns_model_resources = shared_llm is None
+        self.ner_max_tokens = global_config.openie_ner_max_tokens
+        self.triple_max_tokens = global_config.openie_triple_max_tokens
 
     def close(self) -> None:
         """Release only model resources created by this OpenIE wrapper."""
@@ -49,7 +51,7 @@ class TransformersOfflineOpenIE():
         ner_output, ner_output_metadata = self.llm_model.batch_infer(
             ner_input_messages,
             json_template='ner',
-            max_tokens=1024,
+            max_tokens=self.ner_max_tokens,
             progress_desc="NER",
         )
 
@@ -61,7 +63,7 @@ class TransformersOfflineOpenIE():
         triple_output, triple_output_metadata = self.llm_model.batch_infer(
             triple_extract_input_messages,
             json_template='triples',
-            max_tokens=2048,
+            max_tokens=self.triple_max_tokens,
             progress_desc="Triple extraction",
         )
 

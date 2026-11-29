@@ -60,7 +60,7 @@ class TransformersOffline:
         self.tokenizer = None
 
         # Release Python objects whose reference count reached zero.
-        gc.collect()
+        #gc.collect()
 
         # Release unused cached CUDA memory.
         #if torch.cuda.is_available():

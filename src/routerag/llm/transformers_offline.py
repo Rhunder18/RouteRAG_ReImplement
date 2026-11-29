@@ -83,44 +83,46 @@ class TransformersOffline:
         return self._grammar_cache[schema_str]
 
     @torch.inference_mode()
-    def _generate_batch(self, prompts, max_tokens, compiled_grammar=None, batch_size=8):
+    def _generate_batch(self, prompts, max_tokens, compiled_grammar=None, batch_size=8, progress_desc="Generating"):
         # Sort theo độ dài để giảm padding
         order = sorted(range(len(prompts)), key=lambda i: len(prompts[i]))
         results = [None] * len(prompts)
 
-        for s in range(0, len(order), batch_size):
-            idx = order[s:s + batch_size]
-            inputs = self.tokenizer(
-                [prompts[i] for i in idx],
-                return_tensors="pt", padding=True,
-                add_special_tokens=False,
-            ).to(self.model.device)
+        with tqdm(total=len(prompts), desc=progress_desc, unit="prompt") as progress_bar:
+            for s in range(0, len(order), batch_size):
+                idx = order[s:s + batch_size]
+                inputs = self.tokenizer(
+                    [prompts[i] for i in idx],
+                    return_tensors="pt", padding=True,
+                    add_special_tokens=False,
+                ).to(self.model.device)
 
-            gen_kwargs = {}
-            if compiled_grammar is not None:
-                gen_kwargs["logits_processor"] = [xgr.contrib.hf.LogitsProcessor(compiled_grammar)]
+                gen_kwargs = {}
+                if compiled_grammar is not None:
+                    gen_kwargs["logits_processor"] = [xgr.contrib.hf.LogitsProcessor(compiled_grammar)]
 
-            out = self.model.generate(
-                **inputs, max_new_tokens=max_tokens, do_sample=False,
-                pad_token_id=self.tokenizer.pad_token_id, **gen_kwargs,
-            )
-            texts = self.tokenizer.batch_decode(
-                out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True
-            )
-            for i, t in zip(idx, texts):
-                results[i] = t
+                out = self.model.generate(
+                    **inputs, max_new_tokens=max_tokens, do_sample=False,
+                    pad_token_id=self.tokenizer.pad_token_id, **gen_kwargs,
+                )
+                texts = self.tokenizer.batch_decode(
+                    out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True
+                )
+                for i, t in zip(idx, texts):
+                    results[i] = t
+                progress_bar.update(len(idx))
         return results
 
-    def batch_infer(self, messages_list, max_tokens=2048, json_template=None, batch_size=32):
+    def batch_infer(self, messages_list, max_tokens=2048, json_template=None, batch_size=32, progress_desc="Generating"):
         prompts = [convert_text_chat_messages_to_input_string(m, self.tokenizer) for m in messages_list]
 
         if json_template is not None:
             pyd_cls, grammar = self._get_grammar(json_template)
-            raw = self._generate_batch(prompts, max_tokens, grammar, batch_size)
+            raw = self._generate_batch(prompts, max_tokens, grammar, batch_size, progress_desc)
             # giữ định dạng đầu ra giống outlines cũ
             all_responses = [pyd_cls.model_validate_json(r).model_dump_json() for r in raw]
         else:
-            all_responses = self._generate_batch(prompts, max_tokens, None, batch_size)
+            all_responses = self._generate_batch(prompts, max_tokens, None, batch_size, progress_desc)
 
         metadata = {
             "prompt_tokens": sum(len(self.tokenizer.encode(p)) for p in prompts),

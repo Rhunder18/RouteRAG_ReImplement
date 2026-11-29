@@ -63,8 +63,8 @@ class TransformersOffline:
         gc.collect()
 
         # Release unused cached CUDA memory.
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        #if torch.cuda.is_available():
+        #    torch.cuda.empty_cache()
     
     def _generate_text(self, prompt_text: str, max_tokens: int) -> str:
         model_inputs = self.tokenizer(prompt_text, return_tensors="pt").to(self.model.device)

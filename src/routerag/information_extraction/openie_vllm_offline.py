@@ -7,15 +7,12 @@ from ..utils.misc_utils import NerRawOutput, TripleRawOutput
 from ..utils.logging_utils import get_logger
 from ..prompts import PromptTemplateManager
 from ..llm.vllm_offline import VLLMOffline
-from .base import BaseOpenIE
 
 logger = get_logger(__name__)
 
 
-class VLLMOfflineOpenIE(BaseOpenIE):
-    def __init__(self, global_config, active: bool = True):
-        super().__init__(active=active)
-
+class VLLMOfflineOpenIE(OpenIE):
+    def __init__(self, global_config):
         self.prompt_template_manager = PromptTemplateManager(role_mapping={"system": "system", "user": "user", "assistant": "assistant"})
         self.llm_model = VLLMOffline(global_config)
         self.ner_max_tokens = global_config.openie_ner_max_tokens
@@ -44,7 +41,6 @@ class VLLMOfflineOpenIE(BaseOpenIE):
         self.llm_model = None
 
     def batch_openie(self, chunks: Dict[str, ChunkInfo]) -> Tuple[Dict[str, NerRawOutput], Dict[str, TripleRawOutput]]:
-        self._require_active()
         """
         Conduct batch OpenIE synchronously using vLLM offline batch mode, including NER and triple extraction
 
@@ -95,6 +91,7 @@ class VLLMOfflineOpenIE(BaseOpenIE):
             except Exception as e:
                 triples = []
                 logger.warning(f"Could not parse response from OpenIE: {e}")
+                logger.warning(f"Response from OpenIE: {response}")
             if len(triples) == 0:
                 logger.warning("No triples extracted for chunk_id: {}".format(chunk_id))
             triple_raw_output = TripleRawOutput(chunk_id, response, triples, {})

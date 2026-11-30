@@ -49,7 +49,7 @@ class VLLMOffline:
         os.environ['VLLM_WORKER_MULTIPROC_METHOD'] = 'spawn'
         self.model_name = model_name
         self.client = LLM(model=model_name, tensor_parallel_size=tensor_parallel_size, pipeline_parallel_size=pipeline_parallel_size,
-                          seed=kwargs.get('seed', 0), dtype='auto', max_seq_len_to_capture=max_model_len, enable_prefix_caching=True,
+                          seed=kwargs.get('seed', 0), dtype='auto', enable_prefix_caching=True,
                           enforce_eager=False, gpu_memory_utilization=kwargs.get('gpu_memory_utilization', 0.6),
                           max_model_len=max_model_len, quantization=kwargs.get('quantization', None), load_format=kwargs.get('load_format', 'auto'), trust_remote_code=True)
         
@@ -64,8 +64,10 @@ class VLLMOffline:
         logger.info(f"Calling VLLM offline, # of messages {len(messages)}")
         messages_list = [messages]
         prompt_ids = convert_text_chat_messages_to_input_ids(messages_list, self.tokenizer)
-
-        vllm_output = self.client.generate(prompt_token_ids=prompt_ids,  sampling_params=SamplingParams(max_tokens=max_tokens, temperature=0))
+        vllm_output = self.client.generate(
+            prompts=[{"prompt_token_ids": pid} for pid in prompt_ids],
+            sampling_params=SamplingParams(max_tokens=max_tokens, temperature=0),
+        )
         response = vllm_output[0].outputs[0].text
         prompt_tokens = len(vllm_output[0].prompt_token_ids)
         completion_tokens = len(vllm_output[0].outputs[0].token_ids )
@@ -79,15 +81,20 @@ class VLLMOffline:
         if len(messages_list) > 1:
             logger.info(f"Calling VLLM offline, # of messages {len(messages_list)}")
 
-        guided = None
+        structured_outputs = None
         if json_template is not None:
-            from vllm.model_executor.guided_decoding.guided_fields import GuidedDecodingRequest
-            guided = GuidedDecodingRequest(guided_json=PROMPT_JSON_TEMPLATE[json_template])
+            from vllm.sampling_params import StructuredOutputsParams
+            structured_outputs = StructuredOutputsParams(json=PROMPT_JSON_TEMPLATE[json_template])
 
         all_prompt_ids = [convert_text_chat_messages_to_input_ids(messages, self.tokenizer) for messages in messages_list]
-        vllm_output = self.client.generate(prompt_token_ids=all_prompt_ids,
-                                           sampling_params=SamplingParams(max_tokens=max_tokens, temperature=0),
-                                           guided_options_request=guided)
+        vllm_output = self.client.generate(
+            prompts=[{"prompt_token_ids": pid} for pid in all_prompt_ids],
+            sampling_params=SamplingParams(
+                max_tokens=max_tokens,
+                temperature=0,
+                structured_outputs=structured_outputs,
+            ),
+        )
 
         all_responses = [completion.outputs[0].text for completion in vllm_output]
         all_prompt_tokens = [len(completion.prompt_token_ids) for completion in vllm_output]

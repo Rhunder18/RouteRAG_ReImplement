@@ -400,8 +400,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         sys.exit(f"hipporag-mcp: invalid configuration: {exc}")
 
     def factory():
-        from .HippoRAG import HippoRAG
-        return HippoRAG(global_config=config)
+        from .HippoRAG2 import HippoRAG2
+        return HippoRAG2(global_config=config)
 
     server = create_server(HippoRAGService(factory), config, read_only=args.read_only)
     if args.transport == "stdio":

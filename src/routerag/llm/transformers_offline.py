@@ -113,7 +113,7 @@ class TransformersOffline:
                 progress_bar.update(len(idx))
         return results
 
-    def batch_infer(self, messages_list, max_tokens=2048, json_template=None, batch_size=32, progress_desc="Generating"):
+    def batch_infer(self, messages_list, max_tokens=2048, json_template=None, batch_size=8, progress_desc="Generating"):
         prompts = [convert_text_chat_messages_to_input_string(m, self.tokenizer) for m in messages_list]
 
         if json_template is not None:

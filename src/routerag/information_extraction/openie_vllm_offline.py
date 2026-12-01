@@ -76,6 +76,7 @@ class VLLMOfflineOpenIE(OpenIE):
             except Exception as e:
                 unique_entities = []
                 logger.warning(f"Could not parse response from OpenIE: {e}")
+                logger.warning(f"Response from OpenIE: {response}")
             if len(unique_entities) == 0:
                 logger.warning("No entities extracted for chunk_id: {}".format(chunk_id))
             ner_raw_output = NerRawOutput(chunk_id, response, unique_entities, {})

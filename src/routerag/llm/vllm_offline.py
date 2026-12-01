@@ -37,8 +37,6 @@ class VLLMOffline:
         from vllm import LLM
         pipeline_parallel_size = 1
         tensor_parallel_size = kwargs.get('num_gpus', torch.cuda.device_count())
-        if '8B' in model_name:
-            tensor_parallel_size = 1
         if 'bnb' in model_name:
             kwargs['quantization'] = 'bitsandbytes'
             kwargs['load_format'] = 'bitsandbytes'
@@ -50,7 +48,7 @@ class VLLMOffline:
         self.model_name = model_name
         self.client = LLM(model=model_name, tensor_parallel_size=tensor_parallel_size, pipeline_parallel_size=pipeline_parallel_size,
                           seed=kwargs.get('seed', 0), dtype='auto', enable_prefix_caching=True,
-                          enforce_eager=False, gpu_memory_utilization=kwargs.get('gpu_memory_utilization', 0.6),
+                          enforce_eager=False, gpu_memory_utilization=kwargs.get('gpu_memory_utilization', 0.8),
                           max_model_len=max_model_len, quantization=kwargs.get('quantization', None), load_format=kwargs.get('load_format', 'auto'), trust_remote_code=True)
         
         self.tokenizer = self.client.get_tokenizer()
@@ -92,6 +90,8 @@ class VLLMOffline:
             sampling_params=SamplingParams(
                 max_tokens=max_tokens,
                 temperature=0,
+                repetition_penalty=1.15,
+                frequency_penalty=0.2,
                 structured_outputs=structured_outputs,
             ),
         )

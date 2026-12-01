@@ -124,6 +124,7 @@ class RouteRAG:
                      embedding_provider=None,
                      llm_api_key_env=None,
                      embedding_api_key_env=None,
+                     load_from_pre_openie_state=False,
                      disable_openie_after_process=True):
             """
             Initializes an instance of the class and its related components.
@@ -168,6 +169,8 @@ class RouteRAG:
                 self.global_config = BaseConfig()
             else:
                 self.global_config = global_config
+                
+            self.load_from_pre_openie_state = load_from_pre_openie_state
             self.disable_openie_after_process = disable_openie_after_process
     
             #Overwriting Configuration if Specified
@@ -233,31 +236,32 @@ class RouteRAG:
             if not os.path.exists(self.working_dir):
                 logger.info(f"Creating working directory: {self.working_dir}")
                 os.makedirs(self.working_dir, exist_ok=True)
-    
-            self._owns_openie = False
-            self._owns_llm_model = extraction_llm is None if self.global_config.openie_mode != 'offline' else False
-            self.extraction_llm: BaseLLM = extraction_llm or self._construct_or_cleanup(lambda: _get_llm_class(self.global_config))
-                
-            if self.global_config.openie_mode == 'offline':
-                from .information_extraction.openie_vllm_offline import VLLMOfflineOpenIE
-                self.openie = self._construct_or_cleanup(lambda: VLLMOfflineOpenIE(self.global_config))
-                self._owns_openie = True
-            elif self.global_config.openie_mode == 'online':
-                self.openie = self._construct_or_cleanup(
-                    lambda: OpenIE(
-                        llm_model=self.extraction_llm,
-                        max_workers=self.global_config.openie_max_workers,
-                        ner_max_tokens=self.global_config.openie_ner_max_tokens,
-                        triple_max_tokens=self.global_config.openie_triple_max_tokens,
+
+            if not (self.load_from_pre_openie_state and self.disable_openie_after_process):
+                self._owns_openie = False
+                self._owns_llm_model = extraction_llm is None if self.global_config.openie_mode != 'offline' else False
+                self.extraction_llm: BaseLLM = extraction_llm or self._construct_or_cleanup(lambda: _get_llm_class(self.global_config))
+                    
+                if self.global_config.openie_mode == 'offline':
+                    from .information_extraction.openie_vllm_offline import VLLMOfflineOpenIE
+                    self.openie = self._construct_or_cleanup(lambda: VLLMOfflineOpenIE(self.global_config))
+                    self._owns_openie = True
+                elif self.global_config.openie_mode == 'online':
+                    self.openie = self._construct_or_cleanup(
+                        lambda: OpenIE(
+                            llm_model=self.extraction_llm,
+                            max_workers=self.global_config.openie_max_workers,
+                            ner_max_tokens=self.global_config.openie_ner_max_tokens,
+                            triple_max_tokens=self.global_config.openie_triple_max_tokens,
+                        )
                     )
-                )
-                self._owns_openie = True
-            elif self.global_config.openie_mode == 'Transformers-offline':
-                from .information_extraction.openie_transformers_offline import TransformersOfflineOpenIE
-                self.openie = self._construct_or_cleanup(lambda: TransformersOfflineOpenIE(self.global_config, shared_llm=self.extraction_llm))
-                self._owns_openie = True
-            else:
-                raise ValueError(f"Unsupported openie_mode: {self.global_config.openie_mode}")
+                    self._owns_openie = True
+                elif self.global_config.openie_mode == 'Transformers-offline':
+                    from .information_extraction.openie_transformers_offline import TransformersOfflineOpenIE
+                    self.openie = self._construct_or_cleanup(lambda: TransformersOfflineOpenIE(self.global_config, shared_llm=self.extraction_llm))
+                    self._owns_openie = True
+                else:
+                    raise ValueError(f"Unsupported openie_mode: {self.global_config.openie_mode}")
     
             self.graph = self._construct_or_cleanup(self.initialize_graph)
     
@@ -332,7 +336,7 @@ class RouteRAG:
             "embedding": embedding_index_identity(self.global_config),
             "components": {
                 "embedding_model": component_class_identity(self.embedding_model) if self.embedding_model is not None else None,
-                "extraction_llm": component_class_identity(self.extraction_llm),
+                "extraction_llm": component_class_identity(self.extraction_llm) ,
                 "text_preprocessor": component_class_identity(self.text_preprocessor),
                 "explicit_identity": self.index_identity,
             },
@@ -555,8 +559,11 @@ class RouteRAG:
         new_openie_rows = {k : chunk_to_rows[k] for k in chunk_keys_to_process}
 
         if len(chunk_keys_to_process) > 0:
-            new_ner_results_dict, new_triple_results_dict = self.openie.batch_openie(new_openie_rows)
-            self.merge_openie_results(all_openie_info, new_openie_rows, new_ner_results_dict, new_triple_results_dict)
+            if self.load_from_pre_openie_state:
+                raise StateConsistencyError("Cannot re-extract OpenIE from a pre-openie state. Use a fresh save_dir or disable load_from_pre_openie_state to allow re-extraction.")
+            else:
+                new_ner_results_dict, new_triple_results_dict = self.openie.batch_openie(new_openie_rows)
+                self.merge_openie_results(all_openie_info, new_openie_rows, new_ner_results_dict, new_triple_results_dict)
 
         self._openie_info = all_openie_info
         self._save_openie_state(all_openie_info)

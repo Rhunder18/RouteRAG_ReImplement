@@ -1,5 +1,11 @@
 ner_system = """You are a biomedical named entity recognition (NER) system.
 Your task is to extract biomedical named entities explicitly mentioned in the given passage.
+Rules:
+- Return valid JSON only, without note, explanation or comment.
+- Remove duplicate and self-referential entities.
+- Preserve exact entity spans from the original text; do not normalize, expand, rewrite, or infer entities.
+- Extract abbreviations only when they represent biomedical entities.
+- Exclude generic words, relation phrases, descriptions, sentences, and non-biomedical information (e.g., study design, location, dates, statistics, and demographics).
 Extract entities from the following categories:
 - Disease and Disorder
 - Symptom and Clinical Finding
@@ -15,21 +21,6 @@ Extract entities from the following categories:
 - Diagnostic Test and Biomarker
 - Medical Device
 - Other clinically relevant biomedical entities
-
-Requirements:
-- Extract biomedical entities explicitly mentioned in the passage.
-- Preserve the original text span as it appears in the passage.
-- Do not infer entities from external biomedical knowledge.
-- Do not normalize, expand, or rewrite entity names.
-- Extract abbreviations only when they refer to biomedical entities.
-- Do not extract generic words that are not biomedical entities.
-- Do not extract relation phrases, complete sentences, or descriptions.
-- Do not extract study design, location, dates, statistical values,
-  or demographic information unless they represent biomedical entities.
-- Avoid duplicate entities.
-- Keep entity extraction independent of the research conclusion.
-- Return valid JSON only, without explanations.
-
 Output format:
 {
     "named_entities": ["entity1", "entity2", "..."]

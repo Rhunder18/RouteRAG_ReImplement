@@ -23,6 +23,7 @@ from trl.trainer.grpo_trainer import _BaseTrainer
 from .llm import _get_llm_class, BaseLLM, find_gateway
 from .embedding_model import _get_embedding_model_class, BaseEmbeddingModel
 from .embedding_store import get_embedding_store
+
 from .information_extraction import OpenIE
 # VLLMOfflineOpenIE and TransformersOfflineOpenIE are imported lazily inside
 # __init__ so that vllm (Linux-only) and heavy Transformers deps are never
@@ -240,7 +241,10 @@ class RouteRAG:
             if not (self.load_from_pre_openie_state and self.disable_openie_after_process):
                 self._owns_openie = False
                 self._owns_llm_model = extraction_llm is None if self.global_config.openie_mode != 'offline' else False
-                self.extraction_llm: BaseLLM = extraction_llm or self._construct_or_cleanup(lambda: _get_llm_class(self.global_config))
+                if self.global_config.openie_mode != 'offline':
+                    self.extraction_llm : BaseLLM = extraction_llm or self._construct_or_cleanup(lambda: _get_llm_class(self.global_config))
+                else:
+                    self.extraction_llm = None
                     
                 if self.global_config.openie_mode == 'offline':
                     from .information_extraction.openie_vllm_offline import VLLMOfflineOpenIE
@@ -262,7 +266,12 @@ class RouteRAG:
                     self._owns_openie = True
                 else:
                     raise ValueError(f"Unsupported openie_mode: {self.global_config.openie_mode}")
-    
+            else:
+                self.extraction_llm = None
+                self.openie = None
+                self._owns_openie = False
+                self._owns_llm_model = False
+                
             self.graph = self._construct_or_cleanup(self.initialize_graph)
     
             self._owns_embedding_model = embedding_model is None
@@ -336,7 +345,7 @@ class RouteRAG:
             "embedding": embedding_index_identity(self.global_config),
             "components": {
                 "embedding_model": component_class_identity(self.embedding_model) if self.embedding_model is not None else None,
-                "extraction_llm": component_class_identity(self.extraction_llm) ,
+                "extraction_llm": None if self.load_from_pre_openie_state else component_class_identity(self.extraction_llm),
                 "text_preprocessor": component_class_identity(self.text_preprocessor),
                 "explicit_identity": self.index_identity,
             },
@@ -1029,6 +1038,7 @@ class RouteRAG:
             ):
                 prompt_completion_ids = unwrapped_model.generate(
                     **generate_inputs, 
+                    max_new_tokens=getattr(trainer.args, 'max_new_tokens', 500),
                     tokenizer=tokenizer,
                     stop_strings=["</search>", "</answer>"],
                     generation_config=trainer.generation_config,

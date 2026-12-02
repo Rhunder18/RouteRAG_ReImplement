@@ -754,7 +754,7 @@ class HippoRAG2:
         for q_idx, query in tqdm(enumerate(queries), desc="Retrieving", total=len(queries)):
             rerank_start = time.time()
             query_fact_scores = self.get_fact_scores(query)
-            top_k_fact_indices, top_k_facts, rerank_log = self.rerank_facts(query, query_fact_scores)
+            top_k_fact_indices, top_k_facts, _ = self.get_top_k_facts_without_rerank(query_fact_scores)
             rerank_end = time.time()
 
             self.rerank_time += rerank_end - rerank_start
@@ -2119,6 +2119,30 @@ class HippoRAG2:
 
         return ppr_sorted_doc_ids, ppr_sorted_doc_scores
 
+    def get_top_k_facts_without_rerank(self, query_fact_scores: np.ndarray) -> Tuple[List[int], List[Tuple], dict]:
+        """
+        Get top k facts directly based on scores without reranking.
+
+        Args:
+            query_fact_scores: Array of similarity scores between query and all facts
+
+        Returns:
+            top_k_fact_indices: List of indices for the top k facts
+            top_k_facts: List of top k facts (each fact is a tuple)
+            log (dict): Log information containing selected facts
+        """
+        # load args
+        link_top_k: int = self.global_config.linking_top_k
+
+        # Sort by scores and take top link_top_k facts
+        top_k_fact_indices = np.argsort(query_fact_scores)[-link_top_k:][::-1].tolist()  # list of ranked link_top_k fact relative indices
+        real_top_k_fact_ids = [self.fact_node_keys[idx] for idx in top_k_fact_indices]  # list of ranked link_top_k fact keys
+        fact_row_dict = self.fact_embedding_store.get_rows(real_top_k_fact_ids)
+        top_k_facts = [eval(fact_row_dict[id]['content']) for id in real_top_k_fact_ids]  # list of link_top_k facts (each fact is a relation triple in tuple data type)
+
+        log = {'top_k_facts': top_k_facts}
+
+        return top_k_fact_indices, top_k_facts, log
 
     def rerank_facts(self, query: str, query_fact_scores: np.ndarray) -> Tuple[List[int], List[Tuple], dict]:
         """

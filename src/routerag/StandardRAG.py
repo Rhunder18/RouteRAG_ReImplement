@@ -403,7 +403,7 @@ class StandardRAG:
             prompt_user += 'Question: ' + query_solution.question + '\nThought: '
 
             all_qa_messages.append(
-                self.prompt_template_manager.render(name=f'rag_qa' if prompt_dataset_name else f'rag_qa_{self.global_config.dataset}', prompt_user=prompt_user))
+                self.prompt_template_manager.render(name=f'rag_qa' if not prompt_dataset_name else f'rag_qa_{self.global_config.dataset}', prompt_user=prompt_user))
 
         all_qa_results = [self.llm_model.infer(qa_messages) for qa_messages in tqdm(all_qa_messages, desc="QA Reading")]
 

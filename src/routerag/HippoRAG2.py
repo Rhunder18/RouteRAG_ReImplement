@@ -1151,10 +1151,9 @@ class HippoRAG2:
             else:
                 # the dataset does not have a customized prompt template yet
                 logger.warning(
-                    f"rag_qa_{self.global_config.dataset} does not have a customized prompt template. Using MUSIQUE's prompt template instead.")
-                prompt_dataset_name = 'musique'
+                    f"rag_qa_{self.global_config.dataset} does not have a customized prompt template. Using default prompt template instead.")
             all_qa_messages.append(
-                self.prompt_template_manager.render(name=f'rag_qa_{prompt_dataset_name}', prompt_user=prompt_user))
+                self.prompt_template_manager.render(name=f'rag_qa', prompt_user=prompt_user))
 
         all_qa_results = [self.qa_llm.infer(qa_messages) for qa_messages in tqdm(all_qa_messages, desc="QA Reading")]
 

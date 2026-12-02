@@ -383,6 +383,7 @@ class StandardRAG:
         #Running inference for QA
         all_qa_messages = []
 
+        prompt_dataset_name = None
         if self.prompt_template_manager.is_template_name_valid(name=f'rag_qa_{self.global_config.dataset}'):
             # find the corresponding prompt for this dataset
             prompt_dataset_name = self.global_config.dataset

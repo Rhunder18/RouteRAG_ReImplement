@@ -1135,6 +1135,14 @@ class HippoRAG2:
         #Running inference for QA
         all_qa_messages = []
 
+        if self.prompt_template_manager.is_template_name_valid(name=f'rag_qa_{self.global_config.dataset}'):
+            # find the corresponding prompt for this dataset
+            prompt_dataset_name = self.global_config.dataset
+        else:
+            # the dataset does not have a customized prompt template yet
+            logger.warning(
+                f"rag_qa_{self.global_config.dataset} does not have a customized prompt template. Using default prompt template instead.")
+        
         for query_solution in tqdm(queries, desc="Collecting QA prompts"):
 
             # obtain the retrieved docs
@@ -1145,15 +1153,8 @@ class HippoRAG2:
                 prompt_user += f'Wikipedia Title: {passage}\n\n'
             prompt_user += 'Question: ' + query_solution.question + '\nThought: '
 
-            if self.prompt_template_manager.is_template_name_valid(name=f'rag_qa_{self.global_config.dataset}'):
-                # find the corresponding prompt for this dataset
-                prompt_dataset_name = self.global_config.dataset
-            else:
-                # the dataset does not have a customized prompt template yet
-                logger.warning(
-                    f"rag_qa_{self.global_config.dataset} does not have a customized prompt template. Using default prompt template instead.")
             all_qa_messages.append(
-                self.prompt_template_manager.render(name=f'rag_qa', prompt_user=prompt_user))
+                self.prompt_template_manager.render(name=f'rag_qa' if prompt_dataset_name else f'rag_qa_{self.global_config.dataset}', prompt_user=prompt_user))
 
         all_qa_results = [self.qa_llm.infer(qa_messages) for qa_messages in tqdm(all_qa_messages, desc="QA Reading")]
 

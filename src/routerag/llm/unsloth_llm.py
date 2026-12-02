@@ -104,8 +104,9 @@ class UnslothLLM(BaseLLM):
         else:   
             self.model, self.tokenizer = FastLanguageModel.from_pretrained(
                 self.model_name,
-                dtype="auto",
-                device_map="balanced"
+                dtype=torch.float16,
+                device_map="balanced",
+                load_in_4bit=False,
             )
             FastLanguageModel.for_inference(self.model)
 
@@ -117,18 +118,18 @@ class UnslothLLM(BaseLLM):
         
         self.retry = 5
         
-        logger.info(f"[TransformersLLM] Model-ID: {self.global_config.llm_name}, Cache: {self.cache.cache_filepath}")
+        logger.info(f"[UnslothLLM] Model-ID: {self.global_config.llm_name}, Cache: {self.cache.cache_filepath}")
 
     def _init_llm_config(self) -> None:
         config_dict = dict(self.global_config.__dict__)
-        config_dict['llm_name'] = self.global_config.llm_name.removeprefix("Transformers/")
+        config_dict['llm_name'] = self.global_config.llm_name.removeprefix("Unsloth/")
         config_dict['generate_params'] = {
             "temperature": config_dict.get("temperature", 0.0),
             "max_new_tokens": config_dict.get("max_new_tokens", 2048),
         }
 
         self.llm_config = LLMConfig.from_dict(config_dict=config_dict)
-        logger.info(f"[TransformersLLM] Config: {self.llm_config}")
+        logger.info(f"[UnslothLLM] Config: {self.llm_config}")
 
     def __llm_call(self, params):
         inputs = params["prompt_text"].to(self.model.device)

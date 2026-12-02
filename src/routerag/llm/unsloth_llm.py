@@ -154,7 +154,7 @@ class UnslothLLM(BaseLLM):
     
     def infer(self, messages: List[TextChatMessage], **kwargs) -> Tuple[str, dict, bool]:
         params = normalize_generation_token_params(self.llm_config.generate_params, kwargs, "max_new_tokens")
-        params["model"] = self.model_id
+        params["model"] = self.model_name
         params["messages"] = messages
         params["prompt_text"] = convert_text_chat_messages_to_input_ids(messages, self.tokenizer)
         

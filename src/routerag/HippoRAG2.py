@@ -793,9 +793,9 @@ class HippoRAG2:
             overall_retrieval_result, example_retrieval_results = retrieval_recall_evaluator.calculate_metric_scores(gold_docs=gold_docs, retrieved_docs=[retrieval_result.docs for retrieval_result in retrieval_results], k_list=k_list)
             logger.info(f"Evaluation results for retrieval: {overall_retrieval_result}")
 
-            return retrieval_results, times, overall_retrieval_result
+            return retrieval_results, overall_retrieval_result
         else:
-            return retrieval_results, times
+            return retrieval_results
 
     def _build_retrieval_result(self, query: str, sorted_doc_ids: np.ndarray, sorted_doc_scores: np.ndarray,
                                 num_to_retrieve: int, graph_seeds: Optional[List[Tuple]] = None) -> RetrievalResult:
@@ -965,9 +965,9 @@ class HippoRAG2:
                 if gold_docs is not None:
                     q.gold_docs = gold_docs[idx]
 
-            return queries_solutions, [query.docs for query in queries], all_response_message, response_times, all_metadata, overall_retrieval_result, overall_qa_results
+            return queries_solutions, [query.docs for query in queries], all_response_message, all_metadata, overall_retrieval_result, overall_qa_results
         else:
-            return queries_solutions, [query.docs for query in queries], all_response_message, response_times, all_metadata
+            return queries_solutions, [query.docs for query in queries], all_response_message, all_metadata
 
     def retrieve_dpr(self,
                      queries: List[str],

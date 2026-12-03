@@ -358,9 +358,9 @@ class StandardRAG:
                 if gold_docs is not None:
                     q.gold_docs = gold_docs[idx]
 
-            return queries_solutions, queries.docs, all_response_message, all_metadata, overall_retrieval_result, overall_qa_results
+            return queries_solutions, [query.docs for query in queries], all_response_message, all_metadata, overall_retrieval_result, overall_qa_results
         else:
-            return queries_solutions, queries.docs, all_response_message, all_metadata
+            return queries_solutions, [query.docs for query in queries], all_response_message, all_metadata
 
     def qa(self, queries: List[QuerySolution]) -> Tuple[List[QuerySolution], List[str], List[Dict]]:
         """

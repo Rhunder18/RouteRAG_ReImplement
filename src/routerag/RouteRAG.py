@@ -270,7 +270,6 @@ class RouteRAG:
                 self.openie = None
                 self._owns_openie = False
                 self._owns_llm_model = False
-            self.qa_llm = qa_llm or self.llm_model  
             self.graph = self._construct_or_cleanup(self.initialize_graph)
     
             self._owns_embedding_model = embedding_model is None

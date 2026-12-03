@@ -224,7 +224,6 @@ class HippoRAG2:
                 self._owns_llm_model = False
                 self.llm_model = extraction_llm or qa_llm
                 self.extraction_llm = extraction_llm or self.llm_model
-                self.qa_llm = qa_llm or self.llm_model
                 from .information_extraction.openie_vllm_offline import VLLMOfflineOpenIE
                 self.openie = self._construct_or_cleanup(lambda: VLLMOfflineOpenIE(self.global_config))
                 self._owns_openie = True
@@ -232,7 +231,6 @@ class HippoRAG2:
                 self._owns_llm_model = extraction_llm is None and qa_llm is None
                 self.llm_model: BaseLLM = extraction_llm or qa_llm or self._construct_or_cleanup(lambda: _get_llm_class(self.global_config))
                 self.extraction_llm: BaseLLM = extraction_llm or self.llm_model
-                self.qa_llm: BaseLLM = qa_llm or self.llm_model
 
             if self.global_config.openie_mode == 'online':
                 self.openie = self._construct_or_cleanup(
@@ -250,7 +248,7 @@ class HippoRAG2:
                 self._owns_openie = True
             elif self.global_config.openie_mode != 'offline':
                 raise ValueError(f"Unsupported openie_mode: {self.global_config.openie_mode}")
-            
+        self.qa_llm = qa_llm or self.llm_model
         self.graph = self._construct_or_cleanup(self.initialize_graph)
 
         if self.global_config.openie_mode == 'offline':
@@ -795,9 +793,9 @@ class HippoRAG2:
             overall_retrieval_result, example_retrieval_results = retrieval_recall_evaluator.calculate_metric_scores(gold_docs=gold_docs, retrieved_docs=[retrieval_result.docs for retrieval_result in retrieval_results], k_list=k_list)
             logger.info(f"Evaluation results for retrieval: {overall_retrieval_result}")
 
-            return retrieval_results, overall_retrieval_result
+            return retrieval_results, times, overall_retrieval_result
         else:
-            return retrieval_results
+            return retrieval_results, times
 
     def _build_retrieval_result(self, query: str, sorted_doc_ids: np.ndarray, sorted_doc_scores: np.ndarray,
                                 num_to_retrieve: int, graph_seeds: Optional[List[Tuple]] = None) -> RetrievalResult:
@@ -967,9 +965,9 @@ class HippoRAG2:
                 if gold_docs is not None:
                     q.gold_docs = gold_docs[idx]
 
-            return queries_solutions, [query.docs for query in queries], all_response_message, all_metadata, overall_retrieval_result, overall_qa_results
+            return queries_solutions, [query.docs for query in queries], all_response_message, response_times, all_metadata, overall_retrieval_result, overall_qa_results
         else:
-            return queries_solutions, [query.docs for query in queries], all_response_message, all_metadata
+            return queries_solutions, [query.docs for query in queries], all_response_message, response_times, all_metadata
 
     def retrieve_dpr(self,
                      queries: List[str],

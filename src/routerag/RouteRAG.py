@@ -125,7 +125,7 @@ class RouteRAG:
                      embedding_provider=None,
                      llm_api_key_env=None,
                      embedding_api_key_env=None,
-                     load_from_pre_openie_state=False,
+                     load_from_pre_openie_state=True,
                      disable_openie_after_process=True):
             """
             Initializes an instance of the class and its related components.
@@ -345,7 +345,7 @@ class RouteRAG:
             "embedding": embedding_index_identity(self.global_config),
             "components": {
                 "embedding_model": component_class_identity(self.embedding_model) if self.embedding_model is not None else None,
-                "extraction_llm": None if self.load_from_pre_openie_state else component_class_identity(self.extraction_llm),
+                "extraction_llm": None,
                 "text_preprocessor": component_class_identity(self.text_preprocessor),
                 "explicit_identity": self.index_identity,
             },
@@ -952,6 +952,8 @@ class RouteRAG:
         has_answered = False
         retrieved_docs = []
         seen_docs = set()
+        query_count = 0
+        query_time = 0.0
         
         while b < self.max_budget:
             if verbose:
@@ -981,10 +983,13 @@ class RouteRAG:
                 inner_query = self.get_inside_query(y_b)
                 if verbose:
                     print(f"\n🔍: '{inner_query}'")
+                query_count += 1
+                query_start_time = time.time()
                 retrieved = self.search(
                     query=inner_query,
                     num_to_retrieve=3,
                 )
+                query_time += time.time() - query_start_time
                 if verbose:
                     print(f"[Retrieved]:\n{retrieved}") 
                 y += self.format_information(retrieved)
@@ -1001,7 +1006,7 @@ class RouteRAG:
                 has_invalid_action = True
                 y += RETHINK_MSG
             b += 1
-        return y, retrieved_docs, has_invalid_action, has_answered
+        return y, retrieved_docs, has_invalid_action, has_answered, query_count, query_time
 
     def rollout_func(self, prompts: list[str], trainer: GRPOTrainer) -> dict[str, Any]:
         device = trainer.accelerator.device

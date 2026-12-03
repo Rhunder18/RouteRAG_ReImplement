@@ -164,7 +164,7 @@ class RouteRAG:
                 llm_base_url: LLM URL for a deployed LLM model, can be inserted directly as well as through configuration file.
                 llm_api_key_env: Environment variable holding the LLM API key for an OpenAI-compatible endpoint.
                 embedding_api_key_env: Environment variable holding the API key for an OpenAI-compatible embedding endpoint.
-                disable_openie_after_process: Whether to close OpenIE resources after indexing.
+                load_from_pre_openie_state: Whether to load the system from a pre-existing OpenIE state.
             """
             if global_config is None:
                 self.global_config = BaseConfig()
@@ -172,7 +172,6 @@ class RouteRAG:
                 self.global_config = global_config
                 
             self.load_from_pre_openie_state = load_from_pre_openie_state
-            self.disable_openie_after_process = disable_openie_after_process
     
             #Overwriting Configuration if Specified
             if save_dir is not None:
@@ -238,7 +237,7 @@ class RouteRAG:
                 logger.info(f"Creating working directory: {self.working_dir}")
                 os.makedirs(self.working_dir, exist_ok=True)
 
-            if not (self.load_from_pre_openie_state and self.disable_openie_after_process):
+            if not self.load_from_pre_openie_state:
                 self._owns_openie = False
                 self._owns_llm_model = extraction_llm is None if self.global_config.openie_mode != 'offline' else False
                 if self.global_config.openie_mode != 'offline':
@@ -616,7 +615,7 @@ class RouteRAG:
             self.save_igraph()
 
         self.ready_to_retrieve = False
-        if self.disable_openie_after_process:
+        if self.load_from_pre_openie_state:
             self._close_openie_resources()
 
     def delete(self, docs_to_delete: List[str]):

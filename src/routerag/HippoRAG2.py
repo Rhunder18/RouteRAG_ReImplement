@@ -105,7 +105,8 @@ class HippoRAG2:
                  index_identity=None,
                  embedding_provider=None,
                  llm_api_key_env=None,
-                 embedding_api_key_env=None):
+                 embedding_api_key_env=None,
+                 load_from_pre_openie_state=True):
         """
         Initializes an instance of the class and its related components.
 
@@ -213,38 +214,43 @@ class HippoRAG2:
             logger.info(f"Creating working directory: {self.working_dir}")
             os.makedirs(self.working_dir, exist_ok=True)
 
+        self.llm_model = None
         self._owns_openie = False
-        if self.global_config.openie_mode == 'offline':
-            self._owns_llm_model = False
-            self.llm_model = extraction_llm or qa_llm
-            self.extraction_llm = extraction_llm or self.llm_model
-            self.qa_llm = qa_llm or self.llm_model
-            from .information_extraction.openie_vllm_offline import VLLMOfflineOpenIE
-            self.openie = self._construct_or_cleanup(lambda: VLLMOfflineOpenIE(self.global_config))
-            self._owns_openie = True
-        else:
-            self._owns_llm_model = extraction_llm is None and qa_llm is None
-            self.llm_model: BaseLLM = extraction_llm or qa_llm or self._construct_or_cleanup(lambda: _get_llm_class(self.global_config))
-            self.extraction_llm: BaseLLM = extraction_llm or self.llm_model
-            self.qa_llm: BaseLLM = qa_llm or self.llm_model
+        self.extraction_llm = None
+        self.load_from_pre_openie_state = load_from_pre_openie_state
+        if not self.load_from_pre_openie_state:
+            self._owns_openie = False
+            if self.global_config.openie_mode == 'offline':
+                self._owns_llm_model = False
+                self.llm_model = extraction_llm or qa_llm
+                self.extraction_llm = extraction_llm or self.llm_model
+                self.qa_llm = qa_llm or self.llm_model
+                from .information_extraction.openie_vllm_offline import VLLMOfflineOpenIE
+                self.openie = self._construct_or_cleanup(lambda: VLLMOfflineOpenIE(self.global_config))
+                self._owns_openie = True
+            else:
+                self._owns_llm_model = extraction_llm is None and qa_llm is None
+                self.llm_model: BaseLLM = extraction_llm or qa_llm or self._construct_or_cleanup(lambda: _get_llm_class(self.global_config))
+                self.extraction_llm: BaseLLM = extraction_llm or self.llm_model
+                self.qa_llm: BaseLLM = qa_llm or self.llm_model
 
-        if self.global_config.openie_mode == 'online':
-            self.openie = self._construct_or_cleanup(
-                lambda: OpenIE(
-                    llm_model=self.extraction_llm,
-                    max_workers=self.global_config.openie_max_workers,
-                    ner_max_tokens=self.global_config.openie_ner_max_tokens,
-                    triple_max_tokens=self.global_config.openie_triple_max_tokens,
+            if self.global_config.openie_mode == 'online':
+                self.openie = self._construct_or_cleanup(
+                    lambda: OpenIE(
+                        llm_model=self.extraction_llm,
+                        max_workers=self.global_config.openie_max_workers,
+                        ner_max_tokens=self.global_config.openie_ner_max_tokens,
+                        triple_max_tokens=self.global_config.openie_triple_max_tokens,
+                    )
                 )
-            )
-            self._owns_openie = True
-        elif self.global_config.openie_mode == 'Transformers-offline':
-            from .information_extraction.openie_transformers_offline import TransformersOfflineOpenIE
-            self.openie = self._construct_or_cleanup(lambda: TransformersOfflineOpenIE(self.global_config, shared_llm=self.extraction_llm))
-            self._owns_openie = True
-        elif self.global_config.openie_mode != 'offline':
-            raise ValueError(f"Unsupported openie_mode: {self.global_config.openie_mode}")
-
+                self._owns_openie = True
+            elif self.global_config.openie_mode == 'Transformers-offline':
+                from .information_extraction.openie_transformers_offline import TransformersOfflineOpenIE
+                self.openie = self._construct_or_cleanup(lambda: TransformersOfflineOpenIE(self.global_config, shared_llm=self.extraction_llm))
+                self._owns_openie = True
+            elif self.global_config.openie_mode != 'offline':
+                raise ValueError(f"Unsupported openie_mode: {self.global_config.openie_mode}")
+            
         self.graph = self._construct_or_cleanup(self.initialize_graph)
 
         if self.global_config.openie_mode == 'offline':

@@ -961,9 +961,9 @@ class HippoRAG2:
                 if gold_docs is not None:
                     q.gold_docs = gold_docs[idx]
 
-            return queries_solutions, all_response_message, all_metadata, overall_retrieval_result, overall_qa_results
+            return queries_solutions, queries.docs, all_response_message, all_metadata, overall_retrieval_result, overall_qa_results
         else:
-            return queries_solutions, all_response_message, all_metadata
+            return queries_solutions, queries.docs, all_response_message, all_metadata
 
     def retrieve_dpr(self,
                      queries: List[str],
@@ -1151,7 +1151,7 @@ class HippoRAG2:
 
             prompt_user = ''
             for passage in retrieved_passages:
-                prompt_user += f'Wikipedia Title: {passage}\n\n'
+                prompt_user += f'Doc: {passage}\n\n'
             prompt_user += 'Question: ' + query_solution.question + '\nThought: '
 
             all_qa_messages.append(

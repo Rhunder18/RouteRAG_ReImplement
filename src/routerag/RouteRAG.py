@@ -950,7 +950,9 @@ class RouteRAG:
         b = 0
         has_invalid_action = False
         has_answered = False
-
+        retrieved_docs = []
+        seen_docs = set()
+        
         while b < self.max_budget:
             if verbose:
                 print(f"\nStep {b + 1} / {self.max_budget}")
@@ -986,6 +988,10 @@ class RouteRAG:
                 if verbose:
                     print(f"[Retrieved]:\n{retrieved}") 
                 y += self.format_information(retrieved)
+                for doc in retrieved:
+                    if doc not in seen_docs:
+                        seen_docs.add(doc)
+                        retrieved_docs.append(doc)
             elif "<answer>" in y_b and "</answer>" in y_b:
                 if verbose:
                     print("\n🎯 Done with the final answer!")
@@ -995,7 +1001,7 @@ class RouteRAG:
                 has_invalid_action = True
                 y += RETHINK_MSG
             b += 1
-        return y, has_invalid_action, has_answered
+        return y, retrieved_docs, has_invalid_action, has_answered
 
     def rollout_func(self, prompts: list[str], trainer: GRPOTrainer) -> dict[str, Any]:
         device = trainer.accelerator.device
